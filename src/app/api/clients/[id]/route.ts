@@ -3,15 +3,16 @@ import { prisma } from "@/lib/db";
 
 // GET — client details
 export async function GET(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const scenarioId = new URL(request.url).searchParams.get("scenarioId") || "";
   const { id } = await params;
 
   const client = await prisma.client.findUnique({
     where: { id },
     include: {
-      contracts: {
+      contracts: { where: { scenarioId },
         include: {
           employees: { include: { employee: { select: { id: true, fullName: true } } } },
         },
@@ -32,6 +33,7 @@ export async function PUT(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const scenarioId = new URL(request.url).searchParams.get("scenarioId") || "";
   const { id } = await params;
   const body = await request.json();
   const { name, industry, contactPerson, phone, email, status, description } = body;
@@ -48,7 +50,7 @@ export async function PUT(
       ...(description !== undefined && { description: description || null }),
     },
     include: {
-      _count: { select: { contracts: true, deals: true } },
+      _count: { select: { contracts: { where: { scenarioId } }, deals: true } },
     },
   });
 

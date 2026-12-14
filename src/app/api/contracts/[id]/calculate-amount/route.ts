@@ -7,13 +7,15 @@ import { getWorkingHours } from "@/lib/work-calendar";
  * SUM(tariff.rate × employeeContract.fte × workingHours(contract.periodStart, contract.periodEnd))
  */
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const scenarioId = req.nextUrl.searchParams.get("scenarioId");
+  if (!scenarioId) return NextResponse.json({ error: "Выберите сценарий" }, { status: 400 });
   const { id } = await params;
 
   const contract = await prisma.contract.findUnique({
-    where: { id },
+    where: { id, scenarioId },
     include: {
       employees: {
         include: {

@@ -258,6 +258,7 @@ async function main() {
   ) {
     const contract = await prisma.contract.create({
       data: {
+        scenarioId: sId,
         name,
         type,
         status,
@@ -274,6 +275,7 @@ async function main() {
       for (const emp of dept.employees) {
         await prisma.employeeContract.create({
           data: {
+            scenarioId: sId,
             employeeId: emp.id,
             contractId: contract.id,
             revenueStatus: status === "CONCLUDED" ? "PROVIDED" : "PLANNED",

@@ -75,8 +75,8 @@ export async function calculateOhi(scenarioId: string): Promise<OhiResult> {
     prisma.roleCompetency.findMany(),
     prisma.client.findMany({
       include: {
-        contracts: { select: { id: true, type: true, amount: true } },
-        _count: { select: { contracts: true } },
+        contracts: { where: { scenarioId }, select: { id: true, type: true, amount: true } },
+        _count: { select: { contracts: { where: { scenarioId } } } },
       },
     }),
     prisma.pipelineDeal.findMany({

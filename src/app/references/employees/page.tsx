@@ -38,6 +38,12 @@ interface FilterOptions {
 }
 
 export default function EmployeesPage() {
+  const id = useOrgChartStore(s => s.currentScenarioId);
+  if (!id) return <p className="p-6">Выберите сценарий</p>;
+  return <EmployeesView key={id} />;
+}
+
+function EmployeesView() {
   const {
     currentScenarioId,
     triggerRefresh,
@@ -446,6 +452,8 @@ export default function EmployeesPage() {
           if (result.contractsUpdated > 0) parts.push(`Обновлено договоров: ${result.contractsUpdated}`);
           if (result.periodsCreated > 0) parts.push(`Создано периодов: ${result.periodsCreated}`);
           if (result.periodsUpdated > 0) parts.push(`Обновлено периодов: ${result.periodsUpdated}`);
+          if (result.contractsDeleted) parts.push(`Удалено договоров: ${result.contractsDeleted}`);
+          if (result.periodsDeleted) parts.push(`Удалено периодов: ${result.periodsDeleted}`);
           if (result.employeesNotFound > 0) {
             parts.push(`Не найдено сотрудников: ${result.employeesNotFound}`);
             if (result.notFoundNames?.length) {

@@ -1,5 +1,7 @@
 "use client";
 
+import { ContractImportMode, importContracts, type ImportMode } from "@/components/contracts/ContractImport";
+
 import { useState, useRef, useEffect, useCallback } from "react";
 import { Upload, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -37,6 +39,8 @@ interface ReferenceImportProps {
 export interface ReferenceImportResult {
   employeesUpdated: number;
   employeesNotFound: number;
+  contractsDeleted: number;
+  periodsDeleted: number;
   contractsCreated: number;
   contractsUpdated: number;
   periodsCreated: number;
@@ -51,7 +55,7 @@ interface RefImportRow {
   costRate: number;            // "Оценка Себес Р/Ч"
   contractName: string;        // "Проект (Код)" — Contract.name
   contractDescription: string; // "Проект (Наименование)" — Contract.description
-  contractAmount: number;      // "Оценка Сумма"
+  contractAmount?: number;      // "Оценка Сумма"
   month: number | string;      // "Месяц" — Excel serial date
   fte: number;                 // "Оценка FTE"
 }
@@ -70,13 +74,13 @@ const DB_FIELDS: DbField[] = [
     key: "employeeCode",
     label: "Сотрудник (код)",
     defaultValue: "",
-    aliases: ["Сотрудник", "Сотруд", "Employee", "Код сотрудника"],
+    aliases: ["Пользователь (Код)", "Сотрудник", "Сотруд", "Employee", "Код сотрудника"],
   },
   {
     key: "tariff",
     label: "Тариф (К1-К6)",
     defaultValue: "",
-    aliases: ["К", "Тариф", "Tariff", "Категория ставки"],
+    aliases: ["Категория (К)", "К", "Тариф", "Tariff", "Категория ставки"],
   },
   {
     key: "costRate",
@@ -207,7 +211,7 @@ function parseNumber(val: unknown): number {
   // Handle "3 325,56 ₽" format
   const clean = String(val).replace(/[^\d,.\-]/g, "").replace(",", ".");
   const num = parseFloat(clean);
-  return isNaN(num) ? 0 : num;
+  return num;
 }
 
 function applyMapping(
@@ -226,7 +230,7 @@ function applyMapping(
       costRate: parseNumber(get("costRate")),
       contractName: String(get("contractName") ?? "").trim(),
       contractDescription: String(get("contractDescription") ?? "").trim(),
-      contractAmount: parseNumber(get("contractAmount")),
+      contractAmount: get("contractAmount") == null ? undefined : parseNumber(get("contractAmount")),
       month: (get("month") as number | string) ?? "",
       fte: parseNumber(get("fte")),
     };
@@ -251,6 +255,7 @@ export function ReferenceImport({
   const [rawRows, setRawRows] = useState<Record<string, unknown>[]>([]);
   const [rawHeaders, setRawHeaders] = useState<string[]>([]);
   const [mapping, setMapping] = useState<ColumnMapping>(() => createEmptyMapping());
+  const [mode, setMode] = useState<ImportMode>("merge");
   const [fileName, setFileName] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -268,7 +273,7 @@ export function ReferenceImport({
       return;
     }
     const applied = applyMapping(rawRows, mapping).filter(
-      (r) => r.employeeCode
+      (r) => r.employeeCode || r.contractName || r.month
     );
     setRows(applied);
 
@@ -362,18 +367,9 @@ export function ReferenceImport({
 
     try {
       saveMapping(mapping);
-      const res = await fetch("/api/import/reference", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ scenarioId, rows }),
-      });
-
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.error || "Ошибка импорта");
-      }
-
-      const result: ReferenceImportResult = await res.json();
+      if (!mapping.fte) throw new Error("Выберите колонку FTE для периодов.");
+      const result = await importContracts(scenarioId, mode, "monthly", rows);
+      if (!result) return;
       onImportComplete(result);
       handleClose();
     } catch (err) {
@@ -384,6 +380,7 @@ export function ReferenceImport({
   }
 
   function handleClose() {
+    setMode("merge");
     setRows([]);
     setRawRows([]);
     setRawHeaders([]);
@@ -476,6 +473,7 @@ export function ReferenceImport({
             </div>
           )}
 
+          <ContractImportMode value={mode} onChange={setMode} />
           {/* Stats */}
           {stats && (
             <div className="flex gap-4 text-sm text-neutral-600">
@@ -536,7 +534,7 @@ export function ReferenceImport({
                         {row.contractDescription || "—"}
                       </TableCell>
                       <TableCell className="text-right">
-                        {row.contractAmount > 0
+                        {row.contractAmount != null && row.contractAmount > 0
                           ? row.contractAmount.toLocaleString("ru-RU")
                           : "—"}
                       </TableCell>

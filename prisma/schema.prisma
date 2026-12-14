@@ -122,6 +122,7 @@ model Scenario {
   children        Scenario[]       @relation("ScenarioParent")
   departments     Department[]
   employees       Employee[]
+  contracts       Contract[]
   actionLogs      ActionLog[]
   gaps            GapPassport[]
   aiConversations AiConversation[]
@@ -173,6 +174,7 @@ model ActionLog {
 }
 
 model Employee {
+  @@unique([id, scenarioId])
   id           String               @id @default(uuid())
   scenarioId   String
   scenario     Scenario             @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
@@ -208,6 +210,10 @@ model Tariff {
 }
 
 model Contract {
+  scenarioId     String
+  scenario       Scenario           @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  @@unique([id, scenarioId])
+  @@index([scenarioId])
   id             String             @id @default(uuid())
   name           String
   type           ContractType
@@ -228,11 +234,12 @@ model Contract {
 }
 
 model EmployeeContract {
+  scenarioId    String
   id            String                 @id @default(uuid())
   employeeId    String
-  employee      Employee               @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  employee      Employee               @relation(fields: [employeeId, scenarioId], references: [id, scenarioId], onDelete: Cascade, onUpdate: Restrict)
   contractId    String
-  contract      Contract               @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  contract      Contract               @relation(fields: [contractId, scenarioId], references: [id, scenarioId], onDelete: Cascade, onUpdate: Restrict)
   revenueStatus RevenueProvisionStatus
   fte           Decimal
   periodStart   DateTime

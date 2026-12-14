@@ -8,6 +8,8 @@ export async function PUT(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const scenarioId = req.nextUrl.searchParams.get("scenarioId");
+  if (!scenarioId) return NextResponse.json({ error: "Выберите сценарий" }, { status: 400 });
   const { id } = await params;
   const body = await req.json();
   const parsed = updateEmployeeContractSchema.safeParse(body);
@@ -17,7 +19,7 @@ export async function PUT(
   }
 
   const previous = await prisma.employeeContract.findUnique({
-    where: { id },
+    where: { id, scenarioId },
     include: { contract: true, employee: { select: { scenarioId: true } } },
   });
 
@@ -64,7 +66,7 @@ export async function PUT(
   if (parsed.data.periodEnd) data.periodEnd = new Date(parsed.data.periodEnd);
 
   const employeeContract = await prisma.employeeContract.update({
-    where: { id },
+    where: { id, scenarioId },
     data,
     include: { contract: true },
   });
@@ -85,19 +87,21 @@ export async function PUT(
   );
 
   // Recalculate contract amount if auto-calc is enabled
-  await recalcContractAmount(previous.contractId);
+  await recalcContractAmount(previous.contractId, scenarioId);
 
   return NextResponse.json(employeeContract);
 }
 
 export async function DELETE(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const scenarioId = req.nextUrl.searchParams.get("scenarioId");
+  if (!scenarioId) return NextResponse.json({ error: "Выберите сценарий" }, { status: 400 });
   const { id } = await params;
 
   const ec = await prisma.employeeContract.findUnique({
-    where: { id },
+    where: { id, scenarioId },
     include: { employee: { select: { scenarioId: true } } },
   });
 
@@ -106,10 +110,10 @@ export async function DELETE(
   }
 
   const contractId = ec.contractId;
-  await prisma.employeeContract.delete({ where: { id } });
+  await prisma.employeeContract.delete({ where: { id, scenarioId } });
 
   // Recalculate contract amount if auto-calc is enabled
-  await recalcContractAmount(contractId);
+  await recalcContractAmount(contractId, scenarioId);
 
   await logAction(
     ec.employee.scenarioId,

@@ -463,6 +463,7 @@ export async function calculatePnl(
         include: {
           tariff: true,
           contracts: {
+            where: { scenarioId },
             include: { contract: true },
           },
         },

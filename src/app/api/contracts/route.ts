@@ -5,10 +5,12 @@ import { logAction } from "@/lib/action-logger";
 import { getWorkingHours } from "@/lib/work-calendar";
 
 export async function GET(req: NextRequest) {
+  const scenarioId = req.nextUrl.searchParams.get("scenarioId");
+  if (!scenarioId) return NextResponse.json({ error: "Выберите сценарий" }, { status: 400 });
   const type = req.nextUrl.searchParams.get("type");
   const search = req.nextUrl.searchParams.get("search");
 
-  const where: Record<string, unknown> = {};
+  const where: Record<string, unknown> = { scenarioId };
   if (type) where.type = type;
   if (search) where.name = { contains: search, mode: "insensitive" };
 
@@ -60,6 +62,8 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const scenarioId = req.nextUrl.searchParams.get("scenarioId");
+  if (!scenarioId) return NextResponse.json({ error: "Выберите сценарий" }, { status: 400 });
   const body = await req.json();
   const parsed = createContractSchema.safeParse(body);
 
@@ -69,6 +73,7 @@ export async function POST(req: NextRequest) {
 
   const contract = await prisma.contract.create({
     data: {
+      scenarioId,
       name: parsed.data.name,
       type: parsed.data.type,
       status: parsed.data.status,
@@ -79,10 +84,16 @@ export async function POST(req: NextRequest) {
       periodEnd: new Date(parsed.data.periodEnd),
       description: parsed.data.description,
     },
+  }).catch(error => {
+    if (error.code === "P2002") return null;
+    throw error;
   });
+  if (!contract) {
+    return NextResponse.json({ error: "Договор с таким кодом уже есть в сценарии" }, { status: 409 });
+  }
 
   await logAction(
-    null,
+    scenarioId,
     "create_contract",
     {
       contract: {

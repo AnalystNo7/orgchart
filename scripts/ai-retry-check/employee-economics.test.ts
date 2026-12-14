@@ -18,12 +18,12 @@ async function main() {
     const a = await prisma.employee.create({ data: { scenarioId: sc.id, departmentId: dept.id, fullName: "сотрудник12", position: "Инженер", category: "PP", fte: 1, costRate: 1000 } });
     const b = await prisma.employee.create({ data: { scenarioId: sc.id, departmentId: dept.id, fullName: "сотрудник 7", position: "Аналитик", category: "PP", fte: 0.5, costRate: 3000 } });
     const c = await prisma.employee.create({ data: { scenarioId: sc.id, departmentId: dept.id, fullName: "Иванов И.И.", position: "Руководитель", category: "AUP", fte: 1, costRate: null } });
-    const rev = await prisma.contract.create({ data: { name: "__econ-rev", type: "REVENUE", status: "CONCLUDED", amount: 1_000_000, periodStart: new Date(Date.UTC(year, 0, 1)), periodEnd: new Date(Date.UTC(year, 11, 31)) } });
-    const exp = await prisma.contract.create({ data: { name: "__econ-exp", type: "EXPENSE", status: "CONCLUDED", amount: 10, periodStart: new Date(Date.UTC(year, 0, 1)), periodEnd: new Date(Date.UTC(year, 11, 31)) } });
+    const rev = await prisma.contract.create({ data: { scenarioId: sc.id, name: "__econ-rev", type: "REVENUE", status: "CONCLUDED", amount: 1_000_000, periodStart: new Date(Date.UTC(year, 0, 1)), periodEnd: new Date(Date.UTC(year, 11, 31)) } });
+    const exp = await prisma.contract.create({ data: { scenarioId: sc.id, name: "__econ-exp", type: "EXPENSE", status: "CONCLUDED", amount: 10, periodStart: new Date(Date.UTC(year, 0, 1)), periodEnd: new Date(Date.UTC(year, 11, 31)) } });
     contractIds.push(rev.id, exp.id);
-    await prisma.employeeContract.create({ data: { employeeId: a.id, contractId: rev.id, revenueStatus: "PROVIDED", fte: 1, periodStart: new Date(Date.UTC(year, 0, 1)), periodEnd: new Date(Date.UTC(year, 11, 31)) } });
-    await prisma.employeeContract.create({ data: { employeeId: a.id, contractId: exp.id, revenueStatus: "PROVIDED", fte: 1, periodStart: new Date(Date.UTC(year, 0, 1)), periodEnd: new Date(Date.UTC(year, 11, 31)) } });
-    await prisma.employeeContract.create({ data: { employeeId: b.id, contractId: rev.id, revenueStatus: "PLANNED", fte: 0.5, periodStart: new Date(Date.UTC(year, 0, 1)), periodEnd: new Date(Date.UTC(year, 5, 30)) } });
+    await prisma.employeeContract.create({ data: { scenarioId: sc.id, employeeId: a.id, contractId: rev.id, revenueStatus: "PROVIDED", fte: 1, periodStart: new Date(Date.UTC(year, 0, 1)), periodEnd: new Date(Date.UTC(year, 11, 31)) } });
+    await prisma.employeeContract.create({ data: { scenarioId: sc.id, employeeId: a.id, contractId: exp.id, revenueStatus: "PROVIDED", fte: 1, periodStart: new Date(Date.UTC(year, 0, 1)), periodEnd: new Date(Date.UTC(year, 11, 31)) } });
+    await prisma.employeeContract.create({ data: { scenarioId: sc.id, employeeId: b.id, contractId: rev.id, revenueStatus: "PLANNED", fte: 0.5, periodStart: new Date(Date.UTC(year, 0, 1)), periodEnd: new Date(Date.UTC(year, 5, 30)) } });
 
     console.log(`### get_employee_economics (год ${year}, часов ${H})`);
     const r1 = JSON.parse(await executeTool("get_employee_economics", {}, sc.id));

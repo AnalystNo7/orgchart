@@ -5,6 +5,8 @@ import { logAction } from "@/lib/action-logger";
 import { recalcContractAmount } from "@/lib/contract-auto-calc";
 
 export async function GET(req: NextRequest) {
+  const scenarioId = req.nextUrl.searchParams.get("scenarioId");
+  if (!scenarioId) return NextResponse.json({ error: "Выберите сценарий" }, { status: 400 });
   const employeeId = req.nextUrl.searchParams.get("employeeId");
 
   if (!employeeId) {
@@ -12,7 +14,7 @@ export async function GET(req: NextRequest) {
   }
 
   const contracts = await prisma.employeeContract.findMany({
-    where: { employeeId },
+    where: { employeeId, scenarioId },
     include: {
       contract: true,
     },
@@ -23,6 +25,8 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const scenarioId = req.nextUrl.searchParams.get("scenarioId");
+  if (!scenarioId) return NextResponse.json({ error: "Выберите сценарий" }, { status: 400 });
   const body = await req.json();
   const parsed = createEmployeeContractSchema.safeParse(body);
 
@@ -30,9 +34,12 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
   }
 
+  if (!await prisma.employee.findUnique({ where: { id: parsed.data.employeeId, scenarioId } })) {
+    return NextResponse.json({ error: "Сотрудник не найден" }, { status: 404 });
+  }
   // Validate period is within contract period
   const contract = await prisma.contract.findUnique({
-    where: { id: parsed.data.contractId },
+    where: { id: parsed.data.contractId, scenarioId },
   });
 
   if (!contract) {
@@ -71,6 +78,7 @@ export async function POST(req: NextRequest) {
 
   const employeeContract = await prisma.employeeContract.create({
     data: {
+      scenarioId,
       employeeId: parsed.data.employeeId,
       contractId: parsed.data.contractId,
       revenueStatus: parsed.data.revenueStatus,
@@ -83,14 +91,8 @@ export async function POST(req: NextRequest) {
     },
   });
 
-  // Get employee's scenarioId for action log
-  const employee = await prisma.employee.findUnique({
-    where: { id: parsed.data.employeeId },
-    select: { scenarioId: true },
-  });
-
   await logAction(
-    employee?.scenarioId ?? null,
+    scenarioId,
     "create_employee_contract",
     {
       employeeContract: {
@@ -107,7 +109,7 @@ export async function POST(req: NextRequest) {
   );
 
   // Recalculate contract amount if auto-calc is enabled
-  await recalcContractAmount(parsed.data.contractId);
+  await recalcContractAmount(parsed.data.contractId, scenarioId);
 
   return NextResponse.json(employeeContract, { status: 201 });
 }

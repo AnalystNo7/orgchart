@@ -14,6 +14,7 @@ export async function GET(
       department: { select: { id: true, name: true } },
       tariff: { select: { id: true, name: true, rate: true } },
       contracts: {
+        where: { scenarioId: _req.nextUrl.searchParams.get("scenarioId") || "" },
         include: { contract: true },
       },
     },

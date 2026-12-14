@@ -4,12 +4,14 @@ import { updateContractSchema } from "@/lib/validations/contract";
 import { logAction } from "@/lib/action-logger";
 
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const scenarioId = req.nextUrl.searchParams.get("scenarioId");
+  if (!scenarioId) return NextResponse.json({ error: "Выберите сценарий" }, { status: 400 });
   const { id } = await params;
   const contract = await prisma.contract.findUnique({
-    where: { id },
+    where: { id, scenarioId },
     include: {
       employees: {
         include: {
@@ -30,6 +32,8 @@ export async function PUT(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const scenarioId = req.nextUrl.searchParams.get("scenarioId");
+  if (!scenarioId) return NextResponse.json({ error: "Выберите сценарий" }, { status: 400 });
   const { id } = await params;
   const body = await req.json();
   const parsed = updateContractSchema.safeParse(body);
@@ -38,7 +42,7 @@ export async function PUT(
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
   }
 
-  const previous = await prisma.contract.findUnique({ where: { id } });
+  const previous = await prisma.contract.findUnique({ where: { id, scenarioId } });
   if (!previous) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
@@ -48,12 +52,18 @@ export async function PUT(
   if (parsed.data.periodEnd) data.periodEnd = new Date(parsed.data.periodEnd);
 
   const contract = await prisma.contract.update({
-    where: { id },
+    where: { id, scenarioId },
     data,
+  }).catch(error => {
+    if (error.code === "P2002") return null;
+    throw error;
   });
+  if (!contract) {
+    return NextResponse.json({ error: "Договор с таким кодом уже есть в сценарии" }, { status: 409 });
+  }
 
   await logAction(
-    null,
+    scenarioId,
     "update_contract",
     { contractId: id, changes: parsed.data },
     {
@@ -76,25 +86,27 @@ export async function PUT(
 }
 
 export async function DELETE(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const scenarioId = req.nextUrl.searchParams.get("scenarioId");
+  if (!scenarioId) return NextResponse.json({ error: "Выберите сценарий" }, { status: 400 });
   const { id } = await params;
 
-  const contract = await prisma.contract.findUnique({ where: { id } });
+  const contract = await prisma.contract.findUnique({ where: { id, scenarioId } });
   if (!contract) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
   // Get associated employee contracts for undo
   const employeeContracts = await prisma.employeeContract.findMany({
-    where: { contractId: id },
+    where: { contractId: id, scenarioId },
   });
 
-  await prisma.contract.delete({ where: { id } });
+  await prisma.contract.delete({ where: { id, scenarioId } });
 
   await logAction(
-    null,
+    scenarioId,
     "delete_contract",
     { contractId: id },
     {
@@ -105,6 +117,8 @@ export async function DELETE(
         status: contract.status,
         amount: contract.amount?.toString(),
         expectedAmount: contract.expectedAmount?.toString(),
+        amountAutoCalc: contract.amountAutoCalc,
+        clientId: contract.clientId,
         periodStart: contract.periodStart.toISOString(),
         periodEnd: contract.periodEnd.toISOString(),
         description: contract.description,

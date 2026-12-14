@@ -76,7 +76,7 @@ export async function executeUndo(scenarioId: string | null) {
     orderBy: { createdAt: "desc" },
   });
 
-  if (!action) return null;
+  if (!action || (!scenarioId && action.actionType.endsWith("_contract"))) return null;
 
   const undoPayload = action.undoPayload as Json;
 
@@ -272,7 +272,7 @@ export async function executeUndo(scenarioId: string | null) {
 
     case "create_contract": {
       const contractId = undoPayload.contractId as string;
-      await prisma.contract.delete({ where: { id: contractId } }).catch(() => {});
+      await prisma.contract.delete({ where: { id: contractId, scenarioId: scenarioId! } }).catch(() => {});
       break;
     }
 
@@ -280,9 +280,10 @@ export async function executeUndo(scenarioId: string | null) {
       const contractId = undoPayload.contractId as string;
       const prev = undoPayload.previousValues as Json;
       await prisma.contract.update({
-        where: { id: contractId },
+        where: { id: contractId, scenarioId: scenarioId! },
         data: {
           name: prev.name,
+          amountAutoCalc: prev.amountAutoCalc,
           type: prev.type,
           status: prev.status,
           amount: prev.amount ? parseFloat(prev.amount) : null,
@@ -299,8 +300,11 @@ export async function executeUndo(scenarioId: string | null) {
       const contract = undoPayload.contract as Json;
       await prisma.contract.create({
         data: {
+          scenarioId: scenarioId!,
           id: contract.id,
           name: contract.name,
+          amountAutoCalc: contract.amountAutoCalc,
+          clientId: contract.clientId,
           type: contract.type,
           status: contract.status,
           amount: contract.amount ? parseFloat(contract.amount) : null,
@@ -315,6 +319,7 @@ export async function executeUndo(scenarioId: string | null) {
       for (const ec of ecs) {
         await prisma.employeeContract.create({
           data: {
+            scenarioId: scenarioId!,
             id: ec.id,
             employeeId: ec.employeeId,
             contractId: ec.contractId,
@@ -330,7 +335,7 @@ export async function executeUndo(scenarioId: string | null) {
 
     case "create_employee_contract": {
       const ecId = undoPayload.employeeContractId as string;
-      await prisma.employeeContract.delete({ where: { id: ecId } }).catch(() => {});
+      await prisma.employeeContract.delete({ where: { id: ecId, scenarioId: scenarioId! } }).catch(() => {});
       break;
     }
 
@@ -338,7 +343,7 @@ export async function executeUndo(scenarioId: string | null) {
       const ecId = undoPayload.employeeContractId as string;
       const prev = undoPayload.previousValues as Json;
       await prisma.employeeContract.update({
-        where: { id: ecId },
+        where: { id: ecId, scenarioId: scenarioId! },
         data: {
           revenueStatus: prev.revenueStatus,
           fte: parseFloat(prev.fte),
@@ -353,6 +358,7 @@ export async function executeUndo(scenarioId: string | null) {
       const ec = undoPayload.employeeContract as Json;
       await prisma.employeeContract.create({
         data: {
+          scenarioId: scenarioId!,
           id: ec.id,
           employeeId: ec.employeeId,
           contractId: ec.contractId,
@@ -382,7 +388,7 @@ export async function executeRedo(scenarioId: string | null) {
     orderBy: { createdAt: "asc" },
   });
 
-  if (!action) return null;
+  if (!action || (!scenarioId && action.actionType.endsWith("_contract"))) return null;
 
   const payload = action.payload as Json;
   const undoPayload = action.undoPayload as Json;
@@ -545,8 +551,11 @@ export async function executeRedo(scenarioId: string | null) {
       const contract = payload.contract as Json;
       await prisma.contract.create({
         data: {
+          scenarioId: scenarioId!,
           id: contract.id,
           name: contract.name,
+          amountAutoCalc: contract.amountAutoCalc,
+          clientId: contract.clientId,
           type: contract.type,
           status: contract.status,
           amount: contract.amount ? parseFloat(contract.amount) : null,
@@ -565,14 +574,14 @@ export async function executeRedo(scenarioId: string | null) {
       const data: Record<string, unknown> = { ...changes };
       if (changes.periodStart) data.periodStart = new Date(changes.periodStart);
       if (changes.periodEnd) data.periodEnd = new Date(changes.periodEnd);
-      await prisma.contract.update({ where: { id: contractId }, data });
+      await prisma.contract.update({ where: { id: contractId, scenarioId: scenarioId! }, data });
       break;
     }
 
     case "delete_contract": {
       const contractId = payload.contractId as string;
-      await prisma.employeeContract.deleteMany({ where: { contractId } });
-      await prisma.contract.delete({ where: { id: contractId } }).catch(() => {});
+      await prisma.employeeContract.deleteMany({ where: { contractId, scenarioId: scenarioId! } });
+      await prisma.contract.delete({ where: { id: contractId, scenarioId: scenarioId! } }).catch(() => {});
       break;
     }
 
@@ -580,6 +589,7 @@ export async function executeRedo(scenarioId: string | null) {
       const ec = payload.employeeContract as Json;
       await prisma.employeeContract.create({
         data: {
+          scenarioId: scenarioId!,
           id: ec.id,
           employeeId: ec.employeeId,
           contractId: ec.contractId,
@@ -598,13 +608,13 @@ export async function executeRedo(scenarioId: string | null) {
       const data: Record<string, unknown> = { ...changes };
       if (changes.periodStart) data.periodStart = new Date(changes.periodStart);
       if (changes.periodEnd) data.periodEnd = new Date(changes.periodEnd);
-      await prisma.employeeContract.update({ where: { id: ecId }, data });
+      await prisma.employeeContract.update({ where: { id: ecId, scenarioId: scenarioId! }, data });
       break;
     }
 
     case "delete_employee_contract": {
       const ec = undoPayload.employeeContract as Json;
-      await prisma.employeeContract.delete({ where: { id: ec.id } }).catch(() => {});
+      await prisma.employeeContract.delete({ where: { id: ec.id, scenarioId: scenarioId! } }).catch(() => {});
       break;
     }
   }

@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 export const createContractSchema = z.object({
-  name: z.string().min(1, "Наименование обязательно"),
+  name: z.string().trim().min(1, "Наименование обязательно"),
   type: z.enum(["REVENUE", "EXPENSE"]),
   status: z.enum(["CONCLUDED", "PLANNED"]),
   amount: z.number().min(0).nullable().optional(),
@@ -13,7 +13,7 @@ export const createContractSchema = z.object({
 });
 
 export const updateContractSchema = z.object({
-  name: z.string().min(1).optional(),
+  name: z.string().trim().min(1).optional(),
   type: z.enum(["REVENUE", "EXPENSE"]).optional(),
   status: z.enum(["CONCLUDED", "PLANNED"]).optional(),
   amount: z.number().min(0).nullable().optional(),

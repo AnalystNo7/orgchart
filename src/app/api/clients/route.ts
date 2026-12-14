@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 
 // GET — list clients
 export async function GET(request: Request) {
+  const scenarioId = new URL(request.url).searchParams.get("scenarioId") || "";
   const { searchParams } = new URL(request.url);
   const status = searchParams.get("status");
   const search = searchParams.get("search");
@@ -13,8 +14,8 @@ export async function GET(request: Request) {
       ...(search && { name: { contains: search, mode: "insensitive" as const } }),
     },
     include: {
-      contracts: { select: { id: true, name: true, type: true, amount: true, status: true } },
-      _count: { select: { contracts: true, deals: true } },
+      contracts: { where: { scenarioId }, select: { id: true, name: true, type: true, amount: true, status: true } },
+      _count: { select: { contracts: { where: { scenarioId } }, deals: true } },
     },
     orderBy: { name: "asc" },
   });
@@ -24,6 +25,7 @@ export async function GET(request: Request) {
 
 // POST — create client
 export async function POST(request: Request) {
+  const scenarioId = new URL(request.url).searchParams.get("scenarioId") || "";
   const body = await request.json();
   const { name, industry, contactPerson, phone, email, status, description } = body;
 
@@ -42,7 +44,7 @@ export async function POST(request: Request) {
       description: description || null,
     },
     include: {
-      _count: { select: { contracts: true, deals: true } },
+      _count: { select: { contracts: { where: { scenarioId } }, deals: true } },
     },
   });
 

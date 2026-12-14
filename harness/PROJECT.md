@@ -1,6 +1,6 @@
 # Карта проекта: OrgChart Modeler / «Цифровой двойник организации»
 
-> Карта описывает ветку **dev-mvp4** (основная ветка разработки; создана 2026-08-22 от dev-mvp3). Составлена по коду 2026-08-19, актуализируется по ходу задач.
+> Карта описывает ветку **dev-mvp5**. Ветка создана от dev-mvp4 14.12.2026.
 
 ## Что это
 AI-платформа моделирования и анализа организационной структуры («цифровой двойник»):
@@ -28,7 +28,7 @@ OHI-индекс, AI-ассистент с 33 инструментами и RAG-
 prisma/
   schema.prisma        # 25 enum, 32 модели (ядро: Scenario→Department/Employee; Contract/EmployeeContract/Tariff;
                        #   Process*/Goal*/Competency*/Client/PipelineDeal/Budget*/Knowledge*/AIInsight*/PnlCache/ActionLog)
-  migrations/          # 6 миграций + migration_lock.toml (postgresql)
+  migrations/          # 12 миграций + migration_lock.toml (postgresql)
   seed.ts              # admin@orgchart.local/admin123 (isAdmin); тарифы K-1..K-6 (1500..6000 ₽/ч);
                        #   baseline-сценарий: 21 подразделение, 52 сотрудника, 6 договоров, 13 процессов
 src/
@@ -65,6 +65,24 @@ scripts/
                        #   стили, нумерация, 3 колонтитула, тема). Готовый .docx в git не хранится
 tasks/                 # рабочие папки задач (tasks/<задача>/BRIEF.md, PLAN.md)
 ```
+
+## Договоры по сценариям (dev-mvp5)
+
+- У Contract обязательный владелец Scenario. У EmployeeContract два составных
+  внешних ключа с общим scenarioId. Уникальность кода в сценарии без учёта
+  регистра и лишних пробелов обеспечивает SQL-индекс миграции
+  20261214000000_contract_scenario. Использовать migrate deploy, одного db push
+  для создания индекса недостаточно. Для старой БД сначала прочитать
+  tasks/contract-scenario-isolation/REPORT.md.
+- В API договоров и периодов передавать scenarioId в query. Счётчик «Сотр.»
+  показывает число периодов. Тарифы и заказчики общие.
+- src/lib/clone-scenario.ts используется при клонировании из интерфейса и AI.
+  Копируются карточки без привязок, периоды, ставки и ссылки на тарифы.
+- src/components/contracts/ContractImport.tsx и POST /api/import/reference
+  обслуживают оба импорта. Перед записью нужны предварительный просмотр
+  и его token. Режимы merge и replace, форматы cards и monthly. Замена
+  из карточек сохраняет привязки совпавших кодов. Помесячная замена требует
+  однозначного совпадения каждого кода сотрудника с Employee.fullName.
 
 ## Ключевые модули и точки входа
 | Модуль | Где | За что отвечает |
@@ -107,12 +125,14 @@ npx tsc --noEmit                   # ручная проверка типов �
 
 docker compose up --build          # полный стек; порт ${APP_PORT:-3001}; прод — docker-compose.prod.yml
 ```
-Тестов нет: 0 файлов `*.test/*.spec`, нет тест-раннера, нет скрипта `test`.
+Изолированная проверка договоров — npx tsx scripts/contract-isolation.test.ts.
+В DATABASE_URL нужна отдельная тестовая БД после миграций с параметром
+schema=test5. Дополнительные проверки AI находятся в scripts/ai-retry-check/.
 
 ## Known issues
 - **`typescript.ignoreBuildErrors: true`** в `next.config.ts` — прод-билд собирается с ошибками типов. Сейчас `npx tsc --noEmit` даёт **14 pre-existing ошибок в 4 файлах**: `process-diagram/FlowchartEditor.tsx` (7), `rag/retrieval.ts` (4), `rag/ingestion.ts` (2), `employees/ExcelImport.tsx` (1). Новый код проверять tsc вручную и не добавлять новых.
 - **RAG-поиск — in-memory** cosine по всем чанкам из БД; образ pgvector уже в compose, но SQL-оператор `<=>` не используется (пометка в `rag/retrieval.ts`). На больших базах знаний будет медленно.
-- **Нет тестов** вообще; критичная логика (pnl-calculator, tool-executor) не покрыта.
+- Общего npm test нет. Тест изоляции не проверяет методику финансовых расчётов.
 - **Нет `.env.example`** — состав переменных задокументирован только здесь и в docker-compose.
 - **Права**: страница `/admin/users` защищена только клиентским редиректом; серверная проверка isAdmin есть лишь в `/api/admin/users*`. Остальные API полагаются на общий middleware (любой залогиненный).
 - **P&L**: не учитывает «дженерики»/вакантные позиции (`docs/LIMITATIONS.md`); `revenueStatus` привязок (PROVIDED/PLANNED/NOT_PROVIDED) в расчёте пока не участвует — решение 2026-08-22.

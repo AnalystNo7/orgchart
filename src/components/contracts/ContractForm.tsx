@@ -1,5 +1,7 @@
 "use client";
 
+import { useOrgChartStore } from "@/lib/store";
+
 import { useEffect, useCallback } from "react";
 import { useForm } from "react-hook-form";
 import { Button } from "@/components/ui/button";
@@ -51,6 +53,7 @@ export function ContractForm({
   title,
   contractId,
 }: ContractFormProps) {
+  const scenarioId = useOrgChartStore(s => s.currentScenarioId);
   const { register, handleSubmit, setValue, watch, reset } =
     useForm<ContractFormData>({
       defaultValues: {
@@ -74,7 +77,7 @@ export function ContractForm({
   const fetchCalculatedAmount = useCallback(async () => {
     if (!contractId || !amountAutoCalc) return;
     try {
-      const res = await fetch(`/api/contracts/${contractId}/calculate-amount`);
+      const res = await fetch(`/api/contracts/${contractId}/calculate-amount?scenarioId=${scenarioId}`);
       if (res.ok) {
         const data = await res.json();
         if (contractStatus === "CONCLUDED") {
@@ -86,7 +89,7 @@ export function ContractForm({
     } catch {
       // ignore fetch errors
     }
-  }, [contractId, amountAutoCalc, contractStatus, setValue]);
+  }, [scenarioId, contractId, amountAutoCalc, contractStatus, setValue]);
 
   useEffect(() => {
     if (open) {

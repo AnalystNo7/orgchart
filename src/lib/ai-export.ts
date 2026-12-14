@@ -134,6 +134,7 @@ export async function buildAiExportMarkdown(scenarioId: string): Promise<string>
   });
 
   const contracts = await prisma.contract.findMany({
+    where: { scenarioId },
     orderBy: { name: "asc" },
     include: { _count: { select: { employees: true } } },
   });

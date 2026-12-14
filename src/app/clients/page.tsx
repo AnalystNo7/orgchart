@@ -87,6 +87,11 @@ function formatAmount(v: number): string {
 // --- Component ---
 
 export default function ClientsPage() {
+  const id = useOrgChartStore(s => s.currentScenarioId);
+  return <ClientsView key={id} />;
+}
+
+function ClientsView() {
   const currentScenarioId = useOrgChartStore((s) => s.currentScenarioId);
   const [activeTab, setActiveTab] = useState<"clients" | "pipeline">("clients");
   const [clients, setClients] = useState<ClientData[]>([]);
@@ -120,12 +125,12 @@ export default function ClientsPage() {
 
   const loadClients = useCallback(() => {
     setLoading(true);
-    fetch(`/api/clients`)
+    fetch(`/api/clients?scenarioId=${currentScenarioId ?? ""}`)
       .then((r) => r.json())
       .then((data) => setClients(data.clients || []))
       .catch(() => {})
       .finally(() => setLoading(false));
-  }, []);
+  }, [currentScenarioId]);
 
   const loadDeals = useCallback(() => {
     if (!currentScenarioId) return;

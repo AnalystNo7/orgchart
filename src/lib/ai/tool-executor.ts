@@ -1,3 +1,4 @@
+import { cloneScenarioData } from "@/lib/clone-scenario";
 import { prisma } from "@/lib/db";
 import { computeDiff } from "@/lib/diff";
 import {
@@ -122,7 +123,7 @@ export async function executeTool(
           (input.scenarioId as string) || currentScenarioId
         );
       case "get_clients":
-        return await getClients(input.status as string | undefined);
+        return await getClients(currentScenarioId, input.status as string | undefined);
       case "analyze_portfolio":
         return await analyzePortfolio(
           (input.scenarioId as string) || currentScenarioId
@@ -435,92 +436,12 @@ async function cloneScenario(
   scenarioId: string,
   newName: string
 ): Promise<string> {
-  const original = await prisma.scenario.findUnique({
-    where: { id: scenarioId },
-    include: {
-      departments: { include: { employees: true } },
-    },
-  });
-  if (!original)
-    return JSON.stringify({ error: "Сценарий не найден" });
-
-  const newScenario = await prisma.scenario.create({
-    data: {
-      name: buildDerivedScenarioName(newName, original.name),
-      description: `Клон сценария «${original.name}»`,
-      status: "DRAFT",
-      createdFromId: scenarioId,
-      columnNames: original.columnNames ?? undefined,
-    },
-  });
-
-  // Clone departments and employees
-  const deptIdMap = new Map<string, string>();
-
-  // First pass: create departments without parentId
-  for (const dept of original.departments) {
-    const newDept = await prisma.department.create({
-      data: {
-        scenarioId: newScenario.id,
-        name: dept.name,
-        cfo: dept.cfo,
-        shetilType: dept.shetilType,
-        sortOrder: dept.sortOrder,
-        originId: dept.originId || dept.id,
-      },
-    });
-    deptIdMap.set(dept.id, newDept.id);
-  }
-
-  // Second pass: set parentIds
-  for (const dept of original.departments) {
-    if (dept.parentId) {
-      const newId = deptIdMap.get(dept.id)!;
-      const newParentId = deptIdMap.get(dept.parentId);
-      if (newParentId) {
-        await prisma.department.update({
-          where: { id: newId },
-          data: { parentId: newParentId },
-        });
-      }
-    }
-  }
-
-  // Clone employees
-  const empIdMap = new Map<string, string>();
-  for (const dept of original.departments) {
-    const newDeptId = deptIdMap.get(dept.id)!;
-    for (const emp of dept.employees) {
-      const newEmp = await prisma.employee.create({
-        data: {
-          scenarioId: newScenario.id,
-          departmentId: newDeptId,
-          fullName: emp.fullName,
-          position: emp.position,
-          category: emp.category,
-          fte: emp.fte,
-          costRate: emp.costRate,
-          tariffId: emp.tariffId,
-          originId: emp.originId || emp.id,
-        },
-      });
-      empIdMap.set(emp.id, newEmp.id);
-    }
-  }
-
-  // Set head references
-  for (const dept of original.departments) {
-    if (dept.headId) {
-      const newDeptId = deptIdMap.get(dept.id)!;
-      const newHeadId = empIdMap.get(dept.headId);
-      if (newHeadId) {
-        await prisma.department.update({
-          where: { id: newDeptId },
-          data: { headId: newHeadId },
-        });
-      }
-    }
-  }
+  const original = await prisma.scenario.findUnique({ where: { id: scenarioId } });
+  if (!original) return JSON.stringify({ error: "Сценарий не найден" });
+  const newScenario = await cloneScenarioData(
+    scenarioId, buildDerivedScenarioName(newName, original.name),
+    `Клон сценария «${original.name}»`
+  );
 
   return JSON.stringify({
     id: newScenario.id,
@@ -742,27 +663,19 @@ async function countContractsInPeriod(
   periodStart: Date,
   periodEnd: Date
 ): Promise<{ total: number; inPeriod: number; note?: string }> {
-  // Contract carries no scenarioId — it reaches a scenario only through
-  // EmployeeContract → Employee, so go that way and de-duplicate.
-  const links = await prisma.employeeContract.findMany({
-    where: { employee: { scenarioId } },
-    select: {
-      contractId: true,
-      contract: { select: { periodStart: true, periodEnd: true } },
-    },
+  const contracts = await prisma.contract.findMany({
+    where: { scenarioId },
+    select: { periodStart: true, periodEnd: true },
   });
-  const byContract = new Map<string, { periodStart: Date; periodEnd: Date }>();
-  for (const l of links) byContract.set(l.contractId, l.contract);
-
   let inPeriod = 0;
-  for (const c of byContract.values()) {
+  for (const c of contracts) {
     if (c.periodStart <= periodEnd && c.periodEnd >= periodStart) inPeriod += 1;
   }
 
   return {
-    total: byContract.size,
+    total: contracts.length,
     inPeriod,
-    ...(byContract.size > 0 && inPeriod === 0
+    ...(contracts.length > 0 && inPeriod === 0
       ? {
           note:
             "Ни один договор не попадает в запрошенный период — выручка будет нулевой. " +
@@ -1552,12 +1465,12 @@ async function generateBoardReport(scenarioId: string): Promise<string> {
 
 // --- Clients & Pipeline ---
 
-async function getClients(status?: string): Promise<string> {
+async function getClients(scenarioId: string, status?: string): Promise<string> {
   const clients = await prisma.client.findMany({
     where: status ? { status: status as never } : undefined,
     include: {
-      contracts: { select: { id: true, name: true, type: true, amount: true, status: true } },
-      _count: { select: { contracts: true, deals: true } },
+      contracts: { where: { scenarioId }, select: { id: true, name: true, type: true, amount: true, status: true } },
+      _count: { select: { contracts: { where: { scenarioId } }, deals: true } },
     },
     orderBy: { name: "asc" },
   });
@@ -1581,7 +1494,7 @@ async function getClients(status?: string): Promise<string> {
 async function analyzePortfolio(scenarioId: string): Promise<string> {
   const clients = await prisma.client.findMany({
     include: {
-      contracts: { select: { type: true, amount: true } },
+      contracts: { where: { scenarioId }, select: { type: true, amount: true } },
     },
   });
 

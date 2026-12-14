@@ -5,9 +5,9 @@ import { getWorkingHours } from "@/lib/work-calendar";
  * Recalculates and updates the amount/expectedAmount for a contract
  * if amountAutoCalc is enabled.
  */
-export async function recalcContractAmount(contractId: string): Promise<void> {
+export async function recalcContractAmount(contractId: string, scenarioId: string): Promise<void> {
   const contract = await prisma.contract.findUnique({
-    where: { id: contractId },
+    where: { id: contractId, scenarioId },
     include: {
       employees: {
         include: {
@@ -39,7 +39,7 @@ export async function recalcContractAmount(contractId: string): Promise<void> {
   calculatedAmount = Math.round(calculatedAmount * 100) / 100;
 
   await prisma.contract.update({
-    where: { id: contractId },
+    where: { id: contractId, scenarioId },
     data:
       contract.status === "CONCLUDED"
         ? { amount: calculatedAmount }

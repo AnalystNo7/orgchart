@@ -1,5 +1,7 @@
 "use client";
 
+import { ContractImportMode, importContracts, type ImportMode } from "@/components/contracts/ContractImport";
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Plus,
@@ -144,8 +146,15 @@ function fmtMoney(n: number): string {
 }
 
 export default function ContractsPage() {
+  const id = useOrgChartStore(s => s.currentScenarioId);
+  if (!id) return <p className="p-6">Выберите сценарий</p>;
+  return <ContractsView key={id} />;
+}
+
+function ContractsView() {
   const currentScenarioId = useOrgChartStore((s) => s.currentScenarioId);
 
+  const [mode, setMode] = useState<ImportMode>("merge");
   const [contracts, setContracts] = useState<Contract[]>([]);
   const [showAdd, setShowAdd] = useState(false);
   const [editingContract, setEditingContract] = useState<Contract | null>(null);
@@ -228,11 +237,11 @@ export default function ContractsPage() {
   }, [searchInput]);
 
   const fetchContracts = useCallback(async () => {
-    const params = new URLSearchParams();
+    const params = new URLSearchParams({ scenarioId: currentScenarioId ?? "" });
     if (search) params.set("search", search);
     const res = await fetch(`/api/contracts?${params}`);
     if (res.ok) setContracts(await res.json());
-  }, [search]);
+  }, [search, currentScenarioId]);
 
   useEffect(() => {
     fetchContracts();
@@ -275,7 +284,7 @@ export default function ContractsPage() {
   }, [contracts, excludedSet]);
 
   async function saveDescription(id: string) {
-    await fetch(`/api/contracts/${id}`, {
+    await fetch(`/api/contracts/${id}?scenarioId=${currentScenarioId}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ description: editingDescValue || null }),
@@ -295,7 +304,7 @@ export default function ContractsPage() {
     periodEnd: string;
     description: string;
   }) {
-    const res = await fetch("/api/contracts", {
+    const res = await fetch(`/api/contracts?scenarioId=${currentScenarioId}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -304,7 +313,7 @@ export default function ContractsPage() {
       }),
     });
     if (!res.ok) {
-      alert("Ошибка при создании договора");
+      alert(res.status === 409 ? "Договор с таким кодом уже есть в сценарии" : "Ошибка при создании договора");
       return;
     }
     setShowAdd(false);
@@ -323,7 +332,7 @@ export default function ContractsPage() {
     description: string;
   }) {
     if (!editingContract) return;
-    const res = await fetch(`/api/contracts/${editingContract.id}`, {
+    const res = await fetch(`/api/contracts/${editingContract.id}?scenarioId=${currentScenarioId}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -332,7 +341,7 @@ export default function ContractsPage() {
       }),
     });
     if (!res.ok) {
-      alert("Ошибка при сохранении договора");
+      alert(res.status === 409 ? "Договор с таким кодом уже есть в сценарии" : "Ошибка при сохранении договора");
       return;
     }
     setEditingContract(null);
@@ -341,7 +350,7 @@ export default function ContractsPage() {
 
   async function handleDelete(id: string) {
     if (!confirm("Удалить договор?")) return;
-    await fetch(`/api/contracts/${id}`, { method: "DELETE" });
+    await fetch(`/api/contracts/${id}?scenarioId=${currentScenarioId}`, { method: "DELETE" });
     fetchContracts();
   }
 
@@ -367,53 +376,28 @@ export default function ContractsPage() {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    const data = await file.arrayBuffer();
-    const wb = XLSX.read(data);
-    const ws = wb.Sheets[wb.SheetNames[0]];
-    const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(ws);
-
-    for (const row of rows) {
-      const name = String(row["Наименование"] ?? "").trim();
-      if (!name) continue;
-
-      const typeLabel = String(row["Вид"] ?? "").trim();
-      const type = typeLabel === "Расходный" ? "EXPENSE" : "REVENUE";
-
-      const statusLabel = String(row["Признак"] ?? "").trim();
-      const status = statusLabel === "Планируемый" ? "PLANNED" : "CONCLUDED";
-
-      const amount = row["Сумма"] ? Number(row["Сумма"]) : null;
-      const expectedAmount = row["Ожидаемая сумма"] ? Number(row["Ожидаемая сумма"]) : null;
-
-      const periodStart = String(row["Дата начала"] ?? "");
-      const periodEnd = String(row["Дата окончания"] ?? "");
-      const description = String(row["Описание"] ?? "") || null;
-
-      if (!periodStart || !periodEnd) continue;
-
-      await fetch("/api/contracts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name, type, status, amount, expectedAmount,
-          periodStart, periodEnd, description,
-        }),
-      });
-    }
-
-    fetchContracts();
     e.target.value = "";
+    if (!currentScenarioId) return;
+    try {
+      const wb = XLSX.read(await file.arrayBuffer());
+      const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets[wb.SheetNames[0]]);
+      const cards = rows.map(parseCard);
+      if (await importContracts(currentScenarioId, mode, "cards", cards)) await fetchContracts();
+    } catch (error) {
+      alert(error instanceof Error ? error.message : "Ошибка импорта");
+    }
   }
 
   return (
     <div className="space-y-4 p-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-semibold">Договоры</h2>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button variant="outline" size="sm" onClick={handleExport}>
             <Download className="mr-2 h-4 w-4" />
             Экспорт
           </Button>
+          <ContractImportMode value={mode} onChange={setMode} />
           <Button variant="outline" size="sm" asChild>
             <label className="cursor-pointer">
               <Upload className="mr-2 h-4 w-4" />
@@ -749,4 +733,31 @@ function SummaryBlock({
       </div>
     </div>
   );
+}
+
+function parseCard(row: Record<string, unknown>) {
+  function date(value: unknown) {
+    if (typeof value === "number") {
+      const d = XLSX.SSF.parse_date_code(value);
+      if (!d) throw new Error("Некорректная дата в Excel");
+      return new Date(Date.UTC(d.y, d.m - 1, d.d)).toISOString().slice(0, 10);
+    }
+    return String(value ?? "").trim().replace(/^(\d{2})\.(\d{2})\.(\d{4})$/, "$3-$2-$1") || undefined;
+  }
+  function amount(value: unknown) {
+    if (value == null || value === "") return undefined;
+    const n = Number(String(value).replace(/[\s₽]/g, "").replace(",", "."));
+    if (!Number.isFinite(n)) throw new Error("Некорректная сумма в Excel");
+    return n;
+  }
+  const type = String(row["Вид"] ?? "").trim();
+  const status = String(row["Признак"] ?? "").trim();
+  return {
+    name: String(row["Наименование"] ?? "").trim(),
+    type: type === "Расходный" ? "EXPENSE" : type === "Доходный" ? "REVENUE" : type || undefined,
+    status: status === "Планируемый" ? "PLANNED" : status === "Заключённый" ? "CONCLUDED" : status || undefined,
+    amount: amount(row["Сумма"]), expectedAmount: amount(row["Ожидаемая сумма"]),
+    periodStart: date(row["Дата начала"]), periodEnd: date(row["Дата окончания"]),
+    description: String(row["Описание"] ?? "").trim() || undefined,
+  };
 }

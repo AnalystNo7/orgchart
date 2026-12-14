@@ -1,5 +1,7 @@
 "use client";
 
+import { useOrgChartStore } from "@/lib/store";
+
 import { useCallback, useEffect, useState } from "react";
 import { Plus, Search, Trash2, CalendarPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -122,6 +124,7 @@ export function EmployeeContractsModal({
   employeeId,
   employeeName,
 }: EmployeeContractsModalProps) {
+  const scenarioId = useOrgChartStore(s => s.currentScenarioId);
   const [contracts, setContracts] = useState<EmployeeContractRow[]>([]);
   const [availableContracts, setAvailableContracts] = useState<Contract[]>([]);
   const [showAddForm, setShowAddForm] = useState(false);
@@ -165,16 +168,16 @@ export function EmployeeContractsModal({
   }, [searchInput]);
 
   const fetchContracts = useCallback(async () => {
-    const res = await fetch(`/api/employee-contracts?employeeId=${employeeId}`);
+    const res = await fetch(`/api/employee-contracts?scenarioId=${scenarioId}&employeeId=${employeeId}`);
     if (res.ok) setContracts(await res.json());
-  }, [employeeId]);
+  }, [employeeId, scenarioId]);
 
   const fetchAvailable = useCallback(async () => {
     const params = new URLSearchParams({ type: "REVENUE" });
     if (search) params.set("search", search);
-    const res = await fetch(`/api/contracts?${params}`);
+    const res = await fetch(`/api/contracts?scenarioId=${scenarioId}&${params}`);
     if (res.ok) setAvailableContracts(await res.json());
-  }, [search]);
+  }, [search, scenarioId]);
 
   useEffect(() => {
     if (open) {
@@ -226,7 +229,7 @@ export function EmployeeContractsModal({
     const contractId = addPeriodForContractId || selectedContractId;
     if (!contractId) return;
 
-    const res = await fetch("/api/employee-contracts", {
+    const res = await fetch(`/api/employee-contracts?scenarioId=${scenarioId}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -256,7 +259,7 @@ export function EmployeeContractsModal({
   }
 
   async function saveRowEdit(id: string) {
-    const res = await fetch(`/api/employee-contracts/${id}`, {
+    const res = await fetch(`/api/employee-contracts/${id}?scenarioId=${scenarioId}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -276,7 +279,7 @@ export function EmployeeContractsModal({
 
   async function handleDelete(id: string) {
     if (!confirm("Удалить этот период?")) return;
-    await fetch(`/api/employee-contracts/${id}`, { method: "DELETE" });
+    await fetch(`/api/employee-contracts/${id}?scenarioId=${scenarioId}`, { method: "DELETE" });
     fetchContracts();
   }
 
